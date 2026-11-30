@@ -1,0 +1,618 @@
+<!doctype html>
+<!-- Generador de Facturas v2 - app de una sola página, autocontenida -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generador de Facturas</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+  :root{
+    --ink:#12212e;
+    --ink-soft:#5a6b78;
+    --line:#d9e0e6;
+    --paper:#ffffff;
+    --accent:#0f6e64;
+    --accent-dark:#0a4f48;
+    --panel:#eef1f3;
+    --panel-2:#f7f9fa;
+    --field:#ffffff;
+    --field-border:#c9d2d9;
+    --danger:#b23b3b;
+    --warn:#9a6700;
+    --shadow:0 18px 50px rgba(18,33,46,.18);
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:var(--sans);color:var(--ink);background:var(--panel);
+    display:grid;grid-template-columns:minmax(360px,440px) 1fr;height:100vh;overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- Editor ---------- */
+  .editor{background:var(--panel-2);border-right:1px solid var(--line);overflow-y:auto;padding:22px 22px 0;display:flex;flex-direction:column}
+  .brandbar{display:flex;align-items:center;gap:11px;margin-bottom:4px}
+  .brandmark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent-dark));display:grid;place-items:center;color:#fff;font-weight:800;font-size:15px}
+  .brandbar h1{font-size:16px;margin:0;font-weight:700;letter-spacing:-.2px}
+  .brandbar p{margin:1px 0 0;font-size:11.5px;color:var(--ink-soft)}
+
+  .group{margin-top:22px}
+  .legend{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.9px;color:var(--accent-dark);margin-bottom:11px}
+  .legend::before{content:"";width:16px;height:2px;background:var(--accent);border-radius:2px}
+  .legend .step{margin-left:auto;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-soft)}
+
+  /* Emisor plegable */
+  details.group{border:1px solid var(--line);border-radius:10px;background:#fff;padding:12px 14px}
+  details.group > summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px}
+  details.group > summary::-webkit-details-marker{display:none}
+  details.group > summary .legend{margin:0}
+  details.group > summary .sum-text{font-size:12px;color:var(--ink-soft);margin-left:auto;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
+  details.group > summary .chev{font-size:11px;color:var(--ink-soft);transition:transform .15s}
+  details.group[open] > summary .chev{transform:rotate(90deg)}
+  details.group[open] > summary{margin-bottom:12px}
+  .saved-note{font-size:11px;color:var(--ink-soft);margin:2px 0 0}
+
+  .row{display:grid;gap:10px;margin-bottom:10px}
+  .row.two{grid-template-columns:1fr 1fr}
+  .row.three{grid-template-columns:1.2fr .9fr .9fr}
+  label{display:block;font-size:11px;font-weight:600;color:var(--ink-soft);margin-bottom:4px}
+  label .req{color:var(--danger)}
+  input,select,textarea{
+    width:100%;font-family:var(--sans);font-size:13px;color:var(--ink);background:var(--field);
+    border:1px solid var(--field-border);border-radius:8px;padding:8px 10px;outline:none;transition:border-color .12s,box-shadow .12s
+  }
+  textarea{resize:vertical;min-height:38px;line-height:1.35}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(15,110,100,.14)}
+  input.num{text-align:right;font-variant-numeric:tabular-nums}
+  .invalid{border-color:var(--danger)!important;box-shadow:0 0 0 3px rgba(178,59,59,.12)!important}
+  .field-hint{font-size:11px;margin-top:4px;min-height:0;color:var(--warn)}
+  .field-hint:empty{display:none}
+  .field-hint.ok{color:var(--accent-dark)}
+
+  /* items */
+  .items-head{display:grid;grid-template-columns:1fr 58px 86px 84px 30px;gap:8px;padding:0 2px 6px;font-size:10.5px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.5px}
+  .items-head span:nth-child(n+2){text-align:right}
+  .item{display:grid;grid-template-columns:1fr 58px 86px 84px 30px;gap:8px;margin-bottom:8px;align-items:center}
+  .item input{padding:7px 8px}
+  .item .line-total{font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums;padding-right:2px;white-space:nowrap}
+  .del{border:1px solid var(--field-border);background:#fff;color:var(--ink-soft);border-radius:7px;height:32px;cursor:pointer;font-size:15px;line-height:1;display:grid;place-items:center;transition:.12s}
+  .del:hover{border-color:var(--danger);color:var(--danger);background:#fdf2f2}
+  .add{margin-top:4px;width:100%;border:1px dashed var(--accent);background:rgba(15,110,100,.05);color:var(--accent-dark);font-weight:600;font-size:12.5px;padding:9px;border-radius:9px;cursor:pointer;transition:.12s}
+  .add:hover{background:rgba(15,110,100,.11)}
+  .tip{font-size:11px;color:var(--ink-soft);margin-top:7px;line-height:1.4}
+  kbd{font-family:var(--sans);font-size:10.5px;border:1px solid var(--field-border);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:#fff}
+  .subtotal-bar{display:flex;justify-content:space-between;margin-top:10px;padding:9px 12px;border-radius:8px;background:#fff;border:1px solid var(--line);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+
+  .spacer{flex:1}
+  .actions{position:sticky;bottom:0;margin:26px -22px 0;padding:14px 22px 16px;background:var(--panel-2);border-top:1px solid var(--line)}
+  .btns{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+  .btn{width:100%;border:0;border-radius:10px;padding:12px;font-size:14px;font-weight:700;cursor:pointer;transition:.14s;font-family:var(--sans)}
+  .btn-primary{background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(15,110,100,.28)}
+  .btn-primary:hover{background:var(--accent-dark)}
+  .btn-primary:disabled{opacity:.6;cursor:wait}
+  .btn-secondary{background:#fff;color:var(--ink);border:1px solid var(--field-border)}
+  .btn-secondary:hover{border-color:var(--accent);color:var(--accent-dark)}
+  .hint{margin-top:9px;font-size:11px;color:var(--ink-soft);text-align:center;line-height:1.4}
+  .hint.error{color:var(--danger);font-weight:600}
+  .hint.ok{color:var(--accent-dark);font-weight:600}
+
+  /* ---------- Vista previa ---------- */
+  .stage{overflow:auto;padding:34px;display:flex;justify-content:center;align-items:flex-start}
+  .stage-inner{transform-origin:top center}
+
+  .paper{width:794px;min-height:1123px;background:var(--paper);box-shadow:var(--shadow);padding:46px 50px;color:var(--ink);font-size:13px;line-height:1.5;position:relative}
+  .doc-top{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;padding-bottom:20px;border-bottom:2px solid var(--ink)}
+  .emisor .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent-dark));display:grid;place-items:center;color:#fff;font-weight:800;font-size:20px;margin-bottom:12px}
+  .emisor .razon{font-size:19px;font-weight:800;letter-spacing:-.3px;margin:0}
+  .emisor .meta{font-size:12px;color:var(--ink-soft);margin-top:4px;white-space:pre-line}
+  .doc-box{border:1.5px solid var(--ink);border-radius:8px;padding:14px 20px;text-align:center;min-width:230px}
+  .doc-box .ruc{font-size:13px;font-weight:700;letter-spacing:.4px}
+  .doc-box .tipo{font-size:13.5px;font-weight:800;text-transform:uppercase;margin:8px 0 6px;letter-spacing:.6px;color:var(--accent-dark)}
+  .doc-box .num{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+
+  .parties{display:grid;grid-template-columns:1fr 260px;gap:24px;margin-top:22px}
+  .field-line{margin-bottom:5px;font-size:12.5px}
+  .field-line b{color:var(--ink-soft);font-weight:600;display:inline-block;min-width:96px}
+  .party-title{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent-dark);margin:0 0 8px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+
+  table.lines{width:100%;border-collapse:collapse;margin-top:26px;font-size:12.5px}
+  table.lines thead th{background:var(--ink);color:#fff;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.4px;padding:9px 10px;text-align:right}
+  table.lines thead th:first-child{text-align:center;border-radius:6px 0 0 0}
+  table.lines thead th:nth-child(2){text-align:left}
+  table.lines thead th:last-child{border-radius:0 6px 0 0}
+  table.lines tbody td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;vertical-align:top}
+  table.lines tbody td:first-child{text-align:center;color:var(--ink-soft)}
+  table.lines tbody td:nth-child(2){text-align:left}
+  table.lines tbody tr:nth-child(even){background:#fafcfc}
+
+  .foot{display:grid;grid-template-columns:1fr 300px;gap:28px;margin-top:24px;align-items:start}
+  .letras{font-size:12px}
+  .letras .lbl{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.7px;color:var(--ink-soft);margin-bottom:5px}
+  .letras .val{background:var(--panel);border-left:3px solid var(--accent);padding:9px 12px;border-radius:0 6px 6px 0;font-style:italic}
+  .totals .grand{background:var(--ink);color:#fff;border-radius:8px;padding:13px 16px;display:flex;justify-content:space-between;align-items:center}
+  .totals .grand .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.8px;opacity:.85}
+  .totals .grand .amt{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+
+  .paper-foot{position:absolute;left:50px;right:50px;bottom:34px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-soft)}
+
+  .stage::-webkit-scrollbar,.editor::-webkit-scrollbar{width:11px}
+  .stage::-webkit-scrollbar-thumb,.editor::-webkit-scrollbar-thumb{background:#c2ccd3;border-radius:20px;border:3px solid var(--panel)}
+
+  @media (max-width:900px){
+    body{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:auto;min-height:100vh;overflow:auto}
+    .editor{border-right:0;border-bottom:1px solid var(--line);overflow:visible;padding:16px 16px 0}
+    .actions{margin:20px -16px 0;padding:12px 16px}
+    .stage{padding:16px;overflow:hidden}
+  }
+</style>
+
+<div class="editor">
+  <div class="brandbar">
+    <div class="brandmark">F</div>
+    <div>
+      <h1>Generador de Facturas</h1>
+      <p>Tus datos y clientes se guardan en este navegador</p>
+    </div>
+  </div>
+
+  <!-- 1. Emisor (se llena una sola vez) -->
+  <details class="group" id="emisorBox">
+    <summary>
+      <span class="legend">Tu empresa</span>
+      <span class="sum-text" id="emisorSum"></span>
+      <span class="chev">▶</span>
+    </summary>
+    <div class="row"><div><label>Razón social <span class="req">*</span></label><input id="e_razon" autocomplete="organization" placeholder="Ej. Mi Empresa S.A.C."></div></div>
+    <div class="row two">
+      <div><label>RUC <span class="req">*</span></label><input id="e_ruc" inputmode="numeric" maxlength="11" placeholder="11 dígitos"></div>
+      <div><label>Iniciales (logo)</label><input id="e_logo" maxlength="3" placeholder="Ej. ME"></div>
+    </div>
+    <div class="row"><div><label>Dirección</label><textarea id="e_dir" rows="2" placeholder="Calle, distrito, ciudad"></textarea></div></div>
+    <p class="saved-note">Se guarda solo. Lo llenás una vez y queda listo.</p>
+  </details>
+
+  <!-- 2. Cliente -->
+  <div class="group">
+    <div class="legend">Cliente <span class="step">escribí el nombre o el RUC/DNI</span></div>
+    <div class="row"><div>
+      <label>Nombre / Razón social <span class="req">*</span></label>
+      <input id="c_razon" list="dl_clients" placeholder="Ej. Cliente S.A.C." autocomplete="off">
+      <div class="field-hint ok" id="c_found"></div>
+    </div></div>
+    <div class="row two">
+      <div><label>Tipo de doc.</label>
+        <select id="c_tipodoc"><option>RUC</option><option>DNI</option><option>CE</option></select>
+      </div>
+      <div><label>N° de documento <span class="req">*</span></label><input id="c_doc" inputmode="numeric" placeholder="11 dígitos" autocomplete="off"></div>
+    </div>
+    <div class="field-hint" id="c_dochint"></div>
+    <div class="row"><div><label>Dirección</label><textarea id="c_dir" rows="2" placeholder="Opcional"></textarea></div></div>
+    <datalist id="dl_clients"></datalist>
+  </div>
+
+  <!-- 3. Detalle -->
+  <div class="group">
+    <div class="legend">Detalle</div>
+    <div class="items-head"><span>Descripción</span><span>Cant.</span><span>P. Unit.</span><span>Total</span><span></span></div>
+    <div id="items"></div>
+    <button class="add" id="addItem" type="button">+ Agregar ítem</button>
+    <div class="tip"><kbd>Enter</kbd> en una fila pasa a la siguiente (o crea una nueva). Los productos que ya usaste aparecen como sugerencia con su último precio.</div>
+    <div class="subtotal-bar"><span>Total</span><span id="e_total">0.00</span></div>
+    <datalist id="dl_items"></datalist>
+  </div>
+
+  <!-- 4. Documento -->
+  <div class="group">
+    <div class="legend">Documento <span class="step">número automático</span></div>
+    <div class="row three">
+      <div><label>Tipo</label>
+        <select id="d_tipo">
+          <option>Factura Electrónica</option>
+          <option>Boleta de Venta Electrónica</option>
+          <option>Nota de Venta</option>
+        </select>
+      </div>
+      <div><label>Serie</label><input id="d_serie"></div>
+      <div><label>Correlativo</label><input id="d_num" class="num" inputmode="numeric"></div>
+    </div>
+    <div class="row three">
+      <div><label>Fecha de emisión</label><input type="date" id="d_fecha"></div>
+      <div><label>Moneda</label>
+        <select id="d_moneda">
+          <option value="PEN" data-sym="S/" data-word="SOLES">Soles (S/)</option>
+          <option value="USD" data-sym="US$" data-word="DÓLARES AMERICANOS">Dólares (US$)</option>
+        </select>
+      </div>
+      <div><label>Cond. pago</label>
+        <select id="d_pago"><option>Contado</option><option>Crédito 15 días</option><option>Crédito 30 días</option></select>
+      </div>
+    </div>
+  </div>
+
+  <div class="spacer"></div>
+  <div class="actions">
+    <div class="btns">
+      <button class="btn btn-secondary" id="newDoc" type="button">Nueva</button>
+      <button class="btn btn-primary" id="download" type="button">Descargar PDF</button>
+    </div>
+    <div class="hint" id="status">El borrador se guarda solo mientras escribís.</div>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="stage-inner" id="stageInner">
+    <div class="paper" id="paper">
+      <div class="doc-top">
+        <div class="emisor">
+          <div class="logo" id="p_logo"></div>
+          <h2 class="razon" id="p_razon"></h2>
+          <div class="meta" id="p_emeta"></div>
+        </div>
+        <div class="doc-box">
+          <div class="ruc" id="p_eruc"></div>
+          <div class="tipo" id="p_tipo"></div>
+          <div class="num" id="p_num"></div>
+        </div>
+      </div>
+
+      <div class="parties">
+        <div>
+          <div class="party-title">Cliente</div>
+          <div class="field-line"><b>Señor(es):</b> <span id="p_crazon"></span></div>
+          <div class="field-line"><b id="p_ctipodoc">RUC:</b> <span id="p_cdoc"></span></div>
+          <div class="field-line"><b>Dirección:</b> <span id="p_cdir"></span></div>
+        </div>
+        <div>
+          <div class="party-title">Detalles</div>
+          <div class="field-line"><b>Fecha:</b> <span id="p_fecha"></span></div>
+          <div class="field-line"><b>Moneda:</b> <span id="p_moneda"></span></div>
+          <div class="field-line"><b>Cond. pago:</b> <span id="p_pago"></span></div>
+        </div>
+      </div>
+
+      <table class="lines">
+        <thead><tr><th style="width:34px">#</th><th>Descripción</th><th style="width:70px">Cant.</th><th style="width:110px">P. Unitario</th><th style="width:120px">Importe</th></tr></thead>
+        <tbody id="p_rows"></tbody>
+      </table>
+
+      <div class="foot">
+        <div class="letras">
+          <div class="lbl">Importe en letras</div>
+          <div class="val" id="p_letras"></div>
+        </div>
+        <div class="totals">
+          <div class="grand"><span class="lbl">Importe Total</span><span class="amt" id="p_total"></span></div>
+        </div>
+      </div>
+
+      <div class="paper-foot">
+        <span>Representación impresa de la <span id="p_tipofoot"></span></span>
+        <span>Documento generado electrónicamente</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const itemsBox = $('items');
+
+  // ---------- Persistencia (localStorage, tolerante a fallos) ----------
+  const KEY = 'generador-facturas.v2';
+  const DEFAULT_SERIE = {'Factura Electrónica':'F001','Boleta de Venta Electrónica':'B001','Nota de Venta':'NV01'};
+  const DEFAULT_EMISOR = {razon:'', ruc:'', logo:'', dir:''};
+  function load(){ try{ return JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ return {}; } }
+  function persist(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+  const S = Object.assign({emisor:null, series:{}, counters:{}, clients:[], products:[], draft:null}, load());
+
+  const fmt = n => n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : 0; };
+  const digits = v => String(v).replace(/\D/g,'');
+  const pad = n => String(n).padStart(8,'0');
+  const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+
+  // ---------- Número a letras (español) ----------
+  const UNI=['','UNO','DOS','TRES','CUATRO','CINCO','SEIS','SIETE','OCHO','NUEVE','DIEZ','ONCE','DOCE','TRECE','CATORCE','QUINCE','DIECISÉIS','DIECISIETE','DIECIOCHO','DIECINUEVE','VEINTE'];
+  const VEINTI=['VEINTIUNO','VEINTIDÓS','VEINTITRÉS','VEINTICUATRO','VEINTICINCO','VEINTISÉIS','VEINTISIETE','VEINTIOCHO','VEINTINUEVE'];
+  const DEC=['','','','TREINTA','CUARENTA','CINCUENTA','SESENTA','SETENTA','OCHENTA','NOVENTA'];
+  const CEN=['','CIENTO','DOSCIENTOS','TRESCIENTOS','CUATROCIENTOS','QUINIENTOS','SEISCIENTOS','SETECIENTOS','OCHOCIENTOS','NOVECIENTOS'];
+  function centenas(n){
+    if(n===0) return '';
+    if(n===100) return 'CIEN';
+    const c=Math.floor(n/100), r=n%100, parts=[];
+    if(c) parts.push(CEN[c]);
+    if(r>0 && r<=20) parts.push(UNI[r]);
+    else if(r>20 && r<30) parts.push(VEINTI[r-21]);
+    else if(r>=30){ const d=Math.floor(r/10), u=r%10; parts.push(DEC[d]+(u?' Y '+UNI[u]:'')); }
+    return parts.join(' ');
+  }
+  // "uno" se apocopa delante de MIL / MILLONES: veintiún mil, ciento un mil
+  const apocope = s => s.replace(/VEINTIUNO$/,'VEINTIÚN').replace(/UNO$/,'UN');
+  function enteroEnLetras(n){
+    if(n===0) return 'CERO';
+    const millones=Math.floor(n/1e6), mil=Math.floor((n%1e6)/1000), resto=n%1000, out=[];
+    if(millones) out.push(millones===1 ? 'UN MILLÓN' : apocope(enteroEnLetras(millones))+' MILLONES');
+    if(mil) out.push(mil===1 ? 'MIL' : apocope(centenas(mil))+' MIL');
+    if(resto) out.push(centenas(resto));
+    return out.join(' ');
+  }
+  function enLetras(total, palabra){
+    const cents=Math.round(total*100);
+    const entero=Math.floor(cents/100), dec=cents%100;
+    return 'SON: '+enteroEnLetras(entero)+' Y '+String(dec).padStart(2,'0')+'/100 '+palabra;
+  }
+
+  // ---------- Emisor ----------
+  function fillEmisor(e){ $('e_razon').value=e.razon; $('e_ruc').value=e.ruc; $('e_logo').value=e.logo; $('e_dir').value=e.dir; }
+  function readEmisor(){ return {razon:$('e_razon').value, ruc:$('e_ruc').value, logo:$('e_logo').value, dir:$('e_dir').value}; }
+  function updateEmisorSum(){
+    const e=readEmisor();
+    $('emisorSum').textContent = (e.razon||'Sin completar') + (e.ruc ? ' · RUC '+e.ruc : '');
+  }
+
+  // ---------- Ítems ----------
+  function itemRow(d='', c=1, p=''){
+    const row=document.createElement('div');
+    row.className='item';
+    row.innerHTML =
+      '<input class="i-d" list="dl_items" placeholder="Descripción" autocomplete="off">'+
+      '<input class="i-c num" inputmode="decimal" placeholder="1">'+
+      '<input class="i-p num" inputmode="decimal" placeholder="0.00">'+
+      '<div class="line-total">0.00</div>'+
+      '<button class="del" type="button" title="Eliminar fila" tabindex="-1">&times;</button>';
+    row.querySelector('.i-d').value=d;
+    row.querySelector('.i-c').value=c;
+    row.querySelector('.i-p').value=p;
+    row.querySelector('.del').onclick=()=>{
+      row.remove();
+      if(!itemsBox.children.length) itemRow();
+      render();
+    };
+    // Al elegir un producto conocido, completa su último precio
+    row.querySelector('.i-d').addEventListener('change', e=>{
+      const prod=S.products.find(x=>x.d.toLowerCase()===e.target.value.trim().toLowerCase());
+      const price=row.querySelector('.i-p');
+      if(!prod) return;
+      e.target.value=prod.d;
+      if(!num(price.value)) price.value=prod.p;
+      render();
+    });
+    // Enter: pasa a la siguiente fila o crea una nueva
+    row.addEventListener('keydown', e=>{
+      if(e.key!=='Enter' || !e.target.matches('input')) return;
+      e.preventDefault();
+      let next=row.nextElementSibling;
+      if(!next){ next=itemRow(); render(); }
+      next.querySelector('.i-d').focus();
+    });
+    row.querySelectorAll('input').forEach(i=>i.addEventListener('input', render));
+    itemsBox.appendChild(row);
+    return row;
+  }
+  function readItems(){
+    return [...itemsBox.querySelectorAll('.item')].map(el=>({
+      d:el.querySelector('.i-d').value,
+      c:el.querySelector('.i-c').value,
+      p:el.querySelector('.i-p').value
+    }));
+  }
+  function setItems(list){
+    itemsBox.innerHTML='';
+    (list && list.length ? list : [{}]).forEach(i=>itemRow(i.d||'', i.c===undefined?1:i.c, i.p===undefined?'':i.p));
+  }
+
+  // ---------- Clientes ----------
+  function refreshDatalists(){
+    $('dl_clients').innerHTML = S.clients.map(c=>'<option value="'+esc(c.razon)+'">'+esc(c.tipodoc+' '+c.doc)+'</option>').join('');
+    $('dl_items').innerHTML = S.products.map(p=>'<option value="'+esc(p.d)+'">'+esc(fmt(num(p.p)))+'</option>').join('');
+  }
+  function applyClient(c){
+    $('c_razon').value=c.razon; $('c_tipodoc').value=c.tipodoc; $('c_doc').value=c.doc; $('c_dir').value=c.dir||'';
+    $('c_found').textContent='✓ Cliente guardado: datos completados';
+  }
+  $('c_razon').addEventListener('input', ()=>{
+    const v=$('c_razon').value.trim().toLowerCase();
+    const c=S.clients.find(x=>x.razon.toLowerCase()===v);
+    if(c) applyClient(c); else $('c_found').textContent='';
+    render();
+  });
+  $('c_doc').addEventListener('input', ()=>{
+    const d=digits($('c_doc').value);
+    if(d.length===11) $('c_tipodoc').value='RUC';
+    else if(d.length===8 && $('c_tipodoc').value==='RUC' && $('d_tipo').value!=='Factura Electrónica') $('c_tipodoc').value='DNI';
+    const c=S.clients.find(x=>digits(x.doc)===d && d.length>=8);
+    if(c && c.razon!==$('c_razon').value) applyClient(c);
+    render();
+  });
+  function docHint(){
+    const t=$('c_tipodoc').value, d=digits($('c_doc').value), tipo=$('d_tipo').value;
+    if(tipo==='Factura Electrónica' && t!=='RUC') return 'La factura requiere el RUC del cliente.';
+    if(!d) return '';
+    if(t==='RUC' && d.length!==11) return 'El RUC tiene 11 dígitos (llevás '+d.length+').';
+    if(t==='DNI' && d.length!==8) return 'El DNI tiene 8 dígitos (llevás '+d.length+').';
+    return '';
+  }
+
+  // ---------- Documento ----------
+  const nextNumber = serie => S.counters[serie] || 1;
+  $('d_tipo').addEventListener('change', ()=>{
+    const tipo=$('d_tipo').value;
+    const serie=S.series[tipo] || DEFAULT_SERIE[tipo];
+    $('d_serie').value=serie;
+    $('d_num').value=pad(nextNumber(serie));
+    if(tipo==='Factura Electrónica') $('c_tipodoc').value='RUC';
+    render();
+  });
+  $('d_serie').addEventListener('change', ()=>{
+    const serie=$('d_serie').value.trim().toUpperCase();
+    $('d_serie').value=serie;
+    S.series[$('d_tipo').value]=serie;
+    $('d_num').value=pad(nextNumber(serie));
+    persist(); render();
+  });
+  $('d_num').addEventListener('blur', ()=>{ const n=parseInt(digits($('d_num').value),10); if(n) $('d_num').value=pad(n); render(); });
+
+  // ---------- Borrador ----------
+  const DRAFT_FIELDS=['d_tipo','d_serie','d_num','d_fecha','d_moneda','d_pago','c_razon','c_tipodoc','c_doc','c_dir'];
+  function saveDraft(){
+    const draft={items:readItems()};
+    DRAFT_FIELDS.forEach(id=>draft[id]=$(id).value);
+    S.draft=draft; S.emisor=readEmisor();
+    persist();
+  }
+
+  // ---------- Render ----------
+  function render(){
+    const e=readEmisor();
+    $('p_razon').textContent = e.razon || '—';
+    $('p_logo').textContent = (e.logo || (e.razon||'F').charAt(0)).slice(0,3).toUpperCase();
+    $('p_emeta').textContent = e.dir;
+    $('p_eruc').textContent = 'RUC '+(e.ruc||'—');
+    updateEmisorSum();
+
+    const tipo=$('d_tipo').value;
+    $('p_tipo').textContent=tipo;
+    $('p_tipofoot').textContent=tipo;
+    $('p_num').textContent=($('d_serie').value||'')+' - '+pad(parseInt(digits($('d_num').value),10)||0);
+    $('p_fecha').textContent = $('d_fecha').value ? new Date($('d_fecha').value+'T00:00:00').toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit',year:'numeric'}) : '—';
+    const monSel=$('d_moneda').selectedOptions[0];
+    const sym=monSel.dataset.sym, word=monSel.dataset.word;
+    $('p_moneda').textContent=monSel.textContent;
+    $('p_pago').textContent=$('d_pago').value;
+
+    $('p_crazon').textContent=$('c_razon').value || '—';
+    $('p_ctipodoc').textContent=$('c_tipodoc').value+':';
+    $('p_cdoc').textContent=$('c_doc').value || '—';
+    $('p_cdir').textContent=$('c_dir').value || '—';
+    $('c_dochint').textContent=docHint();
+
+    const rows=[]; let total=0, n=0;
+    itemsBox.querySelectorAll('.item').forEach(el=>{
+      const d=el.querySelector('.i-d').value.trim();
+      const c=num(el.querySelector('.i-c').value);
+      const p=num(el.querySelector('.i-p').value);
+      const t=c*p;
+      el.querySelector('.line-total').textContent=fmt(t);
+      if(!d && !t) return; // fila vacía: no aparece en el documento
+      total+=t; n++;
+      rows.push('<tr><td>'+n+'</td><td>'+(esc(d)||'—')+'</td><td>'+fmt(c)+'</td><td>'+sym+' '+fmt(p)+'</td><td>'+sym+' '+fmt(t)+'</td></tr>');
+    });
+    $('p_rows').innerHTML = rows.join('') || '<tr><td colspan="5" style="text-align:center;color:#9aa;padding:22px">Sin ítems</td></tr>';
+    $('p_total').textContent=sym+' '+fmt(total);
+    $('e_total').textContent=sym+' '+fmt(total);
+    $('p_letras').textContent=enLetras(total, word);
+
+    saveDraft();
+  }
+
+  // ---------- Validación ----------
+  function setStatus(msg, cls){ const s=$('status'); s.textContent=msg; s.className='hint'+(cls?' '+cls:''); }
+  function validate(){
+    document.querySelectorAll('.invalid').forEach(x=>x.classList.remove('invalid'));
+    const bad=[];
+    const isFactura=$('d_tipo').value==='Factura Electrónica';
+    if(isFactura && !$('c_razon').value.trim()) bad.push($('c_razon'));
+    if(isFactura && docHint()) bad.push($('c_doc'));
+    if(isFactura && !digits($('c_doc').value)) bad.push($('c_doc'));
+    if(!$('e_razon').value.trim() || !$('e_ruc').value.trim()){ $('emisorBox').open=true; bad.push(!$('e_razon').value.trim()?$('e_razon'):$('e_ruc')); }
+    const filled=[...itemsBox.querySelectorAll('.item')].filter(el=>el.querySelector('.i-d').value.trim());
+    if(!filled.length) bad.push(itemsBox.querySelector('.i-d'));
+    filled.forEach(el=>{ const c=el.querySelector('.i-c'), p=el.querySelector('.i-p'); if(num(c.value)<=0) bad.push(c); if(num(p.value)<=0) bad.push(p); });
+    bad.forEach(x=>x.classList.add('invalid'));
+    if(bad.length){ bad[0].focus(); setStatus('Revisá los campos marcados en rojo.', 'error'); return false; }
+    return true;
+  }
+  document.addEventListener('input', e=>{ if(e.target.classList.contains('invalid')) e.target.classList.remove('invalid'); });
+
+  // ---------- Recordar cliente / productos / correlativo ----------
+  function remember(){
+    const doc=digits($('c_doc').value), razon=$('c_razon').value.trim();
+    if(razon){
+      const c={razon, tipodoc:$('c_tipodoc').value, doc:$('c_doc').value.trim(), dir:$('c_dir').value.trim()};
+      S.clients=S.clients.filter(x=> !(doc && digits(x.doc)===doc) && x.razon.toLowerCase()!==razon.toLowerCase());
+      S.clients.unshift(c);
+      S.clients=S.clients.slice(0,200);
+    }
+    readItems().forEach(i=>{
+      const d=i.d.trim(); if(!d || !num(i.p)) return;
+      S.products=S.products.filter(x=>x.d.toLowerCase()!==d.toLowerCase());
+      S.products.unshift({d, p:num(i.p)});
+    });
+    S.products=S.products.slice(0,300);
+    const serie=$('d_serie').value, n=parseInt(digits($('d_num').value),10)||0;
+    S.counters[serie]=Math.max(nextNumber(serie), n+1);
+    S.series[$('d_tipo').value]=serie;
+    persist(); refreshDatalists();
+  }
+
+  // ---------- Nueva ----------
+  $('newDoc').addEventListener('click', ()=>{
+    const hasData=$('c_razon').value.trim() || readItems().some(i=>i.d.trim());
+    if(hasData && !confirm('¿Empezar un documento nuevo? Se limpian el cliente y los ítems.')) return;
+    ['c_razon','c_doc','c_dir'].forEach(id=>$(id).value='');
+    $('c_found').textContent='';
+    $('c_tipodoc').value = $('d_tipo').value==='Factura Electrónica' ? 'RUC' : 'DNI';
+    $('d_num').value=pad(nextNumber($('d_serie').value));
+    $('d_fecha').value=today();
+    setItems([]);
+    document.querySelectorAll('.invalid').forEach(x=>x.classList.remove('invalid'));
+    setStatus('Documento nuevo listo.', '');
+    render();
+    $('c_razon').focus();
+  });
+
+  // ---------- Vista previa ajustada al ancho ----------
+  function fit(){
+    const stage=document.querySelector('.stage'), inner=$('stageInner');
+    const scale=Math.min(1,(stage.clientWidth-(window.innerWidth<=900?32:68))/794);
+    inner.style.transform='scale('+scale+')';
+    inner.style.height=(1123*scale)+'px';
+  }
+
+  // ---------- Descargar PDF ----------
+  $('download').addEventListener('click', function(){
+    if(!validate()) return;
+    if(typeof html2pdf==='undefined'){ setStatus('No se pudo cargar el generador de PDF (¿sin internet?).', 'error'); return; }
+    const btn=this, prev=btn.textContent, inner=$('stageInner');
+    btn.disabled=true; btn.textContent='Generando PDF...';
+    inner.style.transform='scale(1)';
+    const prefix={'Factura Electrónica':'Factura','Boleta de Venta Electrónica':'Boleta','Nota de Venta':'NotaVenta'}[$('d_tipo').value];
+    const numero=$('d_serie').value+'-'+pad(parseInt(digits($('d_num').value),10)||0);
+    html2pdf().set({
+      margin:0,
+      filename:prefix+'_'+numero+'.pdf',
+      image:{type:'jpeg',quality:0.98},
+      html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},
+      jsPDF:{unit:'px',format:[794,1123],orientation:'portrait'}
+    }).from($('paper')).save().then(()=>{
+      remember();
+      setStatus('✓ '+numero+' descargado. Cliente y productos guardados. Tocá "Nueva" para el siguiente.', 'ok');
+    }).catch(()=>{
+      setStatus('No se pudo generar el PDF. Probá de nuevo.', 'error');
+    }).finally(()=>{ btn.disabled=false; btn.textContent=prev; fit(); });
+  });
+
+  // ---------- Inicio ----------
+  fillEmisor(S.emisor || DEFAULT_EMISOR);
+  $('emisorBox').open = !S.emisor;
+  const D=S.draft;
+  if(D){
+    DRAFT_FIELDS.forEach(id=>{ if(D[id]!==undefined) $(id).value=D[id]; });
+    setItems(D.items);
+    setStatus('Se recuperó tu último borrador.', '');
+  } else {
+    const tipo=$('d_tipo').value, serie=S.series[tipo]||DEFAULT_SERIE[tipo];
+    $('d_serie').value=serie;
+    $('d_num').value=pad(nextNumber(serie));
+    $('d_fecha').value=today();
+    setItems([]);
+  }
+  refreshDatalists();
+  document.querySelectorAll('.editor input,.editor select,.editor textarea').forEach(el=>el.addEventListener('input', render));
+  $('addItem').onclick=()=>{ const r=itemRow(); render(); r.querySelector('.i-d').focus(); };
+  render(); fit();
+  window.addEventListener('resize', fit);
+})();
+</script>
